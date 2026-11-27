@@ -4,6 +4,4 @@ __pycache__/
 .env
 .env.*
 .streamlit/secrets.toml
-/Informe_U2M4_Viscosidad_Mosto.*
-/Evaluacion_U2M4_Entrega.zip
 ~$*.docx

@@ -1,142 +1,155 @@
-"""Demostración local de la evaluación U2M4 con datos sintéticos."""
+"""Aplicación de evaluación temprana de viscosidad por lote de malta."""
+
+from hashlib import sha256
 
 import altair as alt
 import pandas as pd
 import streamlit as st
 from joblib import load
 
-from entrenar_viscosidad import IDENTIFICADOR, agregar_perfiles
-from explorar_datos import RAIZ, VISCOSIDAD, revisar_calidad
-
-
-RESULTADOS = RAIZ / "resultados" / "regresion"
+from entrenar_calidad_malta import ETIQUETAS, MODELO
+from generar_calidad_malta import ARCHIVO_DATOS, FECHA, LOTE, OBJETIVO
+from simular_remojo import decimal, formatear_parametro, mostrar_simulacion
 
 
 @st.cache_resource
-def cargar_modelo():
-    return load(RESULTADOS / "modelo_viscosidad.joblib")
+def cargar_resultados(version_modelo):
+    datos = load(MODELO)
+    if sha256(ARCHIVO_DATOS.read_bytes()).hexdigest() != datos["sha256_datos"]:
+        raise ValueError("La base cambió. Ejecuta entrenar_calidad_malta.py para actualizar el modelo.")
+    return datos
 
 
-@st.cache_data
-def cargar_datos():
-    malta = pd.read_csv(RAIZ / "datos/lotes_malta.csv")
-    mosto = pd.read_csv(RAIZ / "datos/lotes_mosto.csv")
-    predicciones = pd.read_csv(RESULTADOS / "predicciones_prueba.csv")
-    importancia = pd.read_csv(RESULTADOS / "importancia.csv")
-    lotes_prueba = mosto[mosto["id_lote_mosto"].isin(predicciones["id_lote_mosto"])].copy()
-    return malta, lotes_prueba, predicciones, importancia
+def presentar_lote(lote, limite):
+    registro = lote.iloc[0]
+    estimada = registro["estimada"]
+    medida = registro[OBJETIVO]
+    primera, segunda, tercera = st.columns(3)
+    primera.metric("Viscosidad estimada", f"{decimal(estimada, 4)} cP")
+    segunda.metric("Ensayo simulado después del secado", f"{decimal(medida, 4)} cP")
+    distancia = estimada - limite
+    posicion = "por debajo" if distancia < 0 else "por encima"
+    diferencia = f"{decimal(abs(distancia), 4)} cP"
+    tercera.metric("Distancia estimada al límite", diferencia,
+                   delta=posicion if distancia else "En el límite", delta_color="off")
 
-
-def formatear(valor):
-    return f"{valor:.4f}".replace(".", ",")
-
-
-def mostrar_lote(malta, mosto, modelo):
-    # Streamlit puede invertir la lista para ajustarla al espacio disponible.
-    # Anclarla al campo mantiene las métricas visibles durante la selección.
-    st.html("""
-        <style>
-        @supports (top: anchor(bottom)) {
-            .st-key-selector_lote [data-testid="stSelectbox"] div:has(> input[role="combobox"]) {
-                anchor-name: --selector-lote;
-            }
-            [data-testid="stSelectboxVirtualDropdown"]:has([role="listbox"][aria-label="Lote de mosto de la prueba final"]) {
-                position-anchor: --selector-lote;
-                top: calc(anchor(bottom) + 4px) !important;
-                bottom: 0.5rem !important;
-                left: anchor(left) !important;
-                transform: none !important;
-                max-height: 12rem;
-            }
-            [data-testid="stSelectboxVirtualDropdown"] [role="listbox"][aria-label="Lote de mosto de la prueba final"] {
-                max-height: 100%;
-            }
-        }
-        </style>
-    """)
-    resultados = st.container()
-    codigo = st.selectbox("Lote de mosto de la prueba final", mosto["id_lote_mosto"], key="selector_lote")
-    lote = mosto.loc[mosto["id_lote_mosto"].eq(codigo)].copy()
-    revisar_calidad(lote, "mosto", {"fraccion_fina_molienda_pct"})
-    if modelo["agrupador"] is not None:
-        malta_lote = malta.loc[malta[IDENTIFICADOR].isin(lote[IDENTIFICADOR])]
-        lote = agregar_perfiles(lote, malta_lote, modelo["agrupador"])
-        resultados.caption(f"Malta {lote[IDENTIFICADOR].iloc[0]} · {lote['perfil_malteado'].iloc[0]}")
-
-    estimada = modelo["regresor"].predict(lote)[0]
-    observada = lote[VISCOSIDAD].iloc[0]
-    umbral = modelo["umbral_mPa_s"]
-    estimacion, observacion, limite = resultados.columns(3)
-    estimacion.metric("Viscosidad estimada", f"{formatear(estimada)} mPa·s")
-    observacion.metric("Medición simulada", f"{formatear(observada)} mPa·s")
-    limite.metric("Umbral ficticio", f"{formatear(umbral)} mPa·s")
-    if estimada >= umbral:
-        resultados.warning("La estimación supera o iguala el umbral. El lote se marca para revisión.")
+    if estimada >= limite:
+        st.warning("Priorizar ensayo. La estimación alcanza o supera 1,60 cP.")
     else:
-        resultados.info("La estimación queda bajo el umbral de revisión.")
-    if observada >= umbral and estimada < umbral:
-        resultados.caption("En este lote, la medición simulada sí alcanza el umbral. Es un caso de viscosidad alta que el modelo dejó pasar.")
+        st.info("La estimación está bajo 1,60 cP. El resultado de laboratorio confirma la condición del lote.")
+    if estimada < limite <= medida:
+        st.warning("En esta prueba simulada, el modelo omitió un lote cuyo ensayo alcanzó o superó el límite.")
+
+    medidas = pd.DataFrame([
+        (nombre, "Sin registro válido" if pd.isna(registro[col]) else formatear_parametro(col, registro[col]))
+        for col, nombre in ETIQUETAS.items()
+    ], columns=["Medición antes del secado", "Valor del lote"])
+    st.dataframe(medidas, hide_index=True)
 
 
-def mostrar_resultados(predicciones, importancia, variante):
-    datos = predicciones.rename(columns={VISCOSIDAD: "observada", variante: "estimada"})
-    limites = datos[["observada", "estimada"]].to_numpy()
-    rango = [float(limites.min()) - 0.02, float(limites.max()) + 0.02]
-    escala = alt.Scale(domain=rango)
-    puntos = alt.Chart(datos).mark_circle(size=65, opacity=0.65, color="#087f75").encode(
-        x=alt.X("observada:Q", title="Viscosidad observada (mPa·s)", scale=escala),
-        y=alt.Y("estimada:Q", title="Viscosidad estimada (mPa·s)", scale=escala),
-        tooltip=["id_lote_mosto", "observada", "estimada"],
+def presentar_prueba(datos):
+    st.subheader("Desempeño del modelo")
+    st.caption(
+        f"{datos['nombre_modelo']} · {datos['lotes_desarrollo']} lotes de desarrollo · "
+        f"Prueba a partir de {datos['fecha_corte']}"
     )
-    referencia = alt.Chart(pd.DataFrame({"observada": rango, "estimada": rango})).mark_line(
-        color="#687681", strokeDash=[5, 4]
-    ).encode(x="observada:Q", y="estimada:Q")
-    st.subheader("Observadas frente a estimadas")
-    st.altair_chart(referencia + puntos, width="stretch")
-    st.caption("La línea discontinua indica coincidencia entre observación y estimación.")
-
-    etiquetas = {
-        "extracto_fin_maceracion_plato": "Extracto al final de la maceración",
-        "familia_receta": "Familia de receta",
-        "perfil_malteado": "Perfil de malteado",
-        "relacion_agua_grano_l_kg": "Relación agua/grano",
-        "fraccion_fina_molienda_pct": "Fracción fina de molienda",
-        "temp_media_maceracion_c": "Temperatura media de maceración",
-        "duracion_maceracion_min": "Duración de maceración",
-    }
-    importancia = importancia.assign(variable=importancia["variable"].map(etiquetas))
-    barras = alt.Chart(importancia).mark_bar(color="#087f75").encode(
-        x=alt.X("aumento_mae_medio:Q", title="Aumento medio del MAE (mPa·s)"),
-        y=alt.Y("variable:N", title=None, sort="-x", axis=alt.Axis(labelLimit=260)),
-        tooltip=["variable", "aumento_mae_medio", "desviacion"],
+    st.dataframe(datos["metricas"].round(4), hide_index=True)
+    cronologica = datos["metricas"].iloc[0]
+    st.caption(
+        f"El modelo detectó {cronologica['Detectados']} de "
+        f"{cronologica['En o sobre el límite']} lotes altos en la prueba cronológica."
     )
-    st.subheader("Importancia por permutación")
-    st.altair_chart(barras, width="stretch")
+    st.caption("La segunda prueba usa lotes nuevos generados con una semilla independiente y los mismos supuestos sintéticos.")
+
+    lotes = datos["lotes_prueba"]
+    escala = alt.Scale(domain=[
+        min(lotes[OBJETIVO].min(), lotes["estimada"].min()) - 0.01,
+        max(lotes[OBJETIVO].max(), lotes["estimada"].max()) + 0.01,
+    ])
+    puntos = alt.Chart(lotes).mark_circle(size=65, opacity=0.72, color="#087f75").encode(
+        x=alt.X(f"{OBJETIVO}:Q", title="Ensayo simulado (cP)", scale=escala),
+        y=alt.Y("estimada:Q", title="Viscosidad estimada (cP)", scale=escala),
+        tooltip=[LOTE, OBJETIVO, "estimada"],
+    )
+    referencias = pd.DataFrame({"límite": [datos["limite"]]})
+    corte = alt.Chart(referencias).mark_rule(strokeDash=[4, 4], color="#99631a")
+    st.altair_chart(
+        puntos + corte.encode(x="límite:Q") + corte.encode(y="límite:Q"),
+        width="stretch",
+    )
+    st.caption("Las líneas indican el criterio de revisión de 1,60 cP.")
+
+    st.subheader("Aporte de cada parámetro")
+    st.caption("Un mayor aumento del MAE indica que retirar esa entrada y reajustar empeoró el pronóstico.")
+    st.dataframe(datos["importancia"].round(5), hide_index=True)
+    with st.expander("Configuraciones y rondas de validación"):
+        st.dataframe(datos["validacion"].round(5), hide_index=True)
+
+
+def presentar_datos(datos):
+    st.subheader("Exploración del bloque de desarrollo")
+    columnas = {**ETIQUETAS, OBJETIVO: "Viscosidad de ensayo (cP)"}
+    tabla = datos["exploracion"].copy()
+    tabla["Variable"] = tabla["Variable"].map(columnas)
+    st.dataframe(tabla.round(4), hide_index=True)
+    histograma = alt.Chart(datos["desarrollo"]).mark_bar(color="#087f75").encode(
+        x=alt.X(f"{OBJETIVO}:Q", bin=alt.Bin(maxbins=22), title="Viscosidad de ensayo (cP)"),
+        y=alt.Y("count():Q", title="Lotes"),
+    )
+    st.altair_chart(histograma, width="stretch")
+    variable = st.selectbox("Comparar con la viscosidad", list(ETIQUETAS), format_func=ETIQUETAS.get)
+    relacion = alt.Chart(datos["desarrollo"].dropna(subset=[variable])).mark_circle(
+        size=45, color="#087f75", opacity=0.65,
+    ).encode(
+        x=alt.X(f"{variable}:Q", title=ETIQUETAS[variable], scale=alt.Scale(zero=False)),
+        y=alt.Y(f"{OBJETIVO}:Q", title="Viscosidad de ensayo (cP)", scale=alt.Scale(zero=False)),
+        tooltip=[variable, OBJETIVO],
+    )
+    st.altair_chart(relacion, width="stretch")
+
+    st.subheader("Perfiles de remojo y germinación")
+    st.caption("K-means agrupa los lotes por sus mediciones de proceso. La viscosidad se resume después de formar los grupos.")
+    st.dataframe(datos["perfiles"].round(4), hide_index=True)
+    with st.expander("Comparación por Silhouette"):
+        st.dataframe(datos["silhouette"].round(4), hide_index=True)
 
 
 def main():
-    st.set_page_config(page_title="Viscosidad del mosto", layout="wide")
-    st.html("""
-        <style>
-        [data-testid="stMainBlockContainer"] {
-            padding-top: 2rem;
-        }
-        </style>
-    """)
-    st.title("Viscosidad del mosto cervecero")
-    st.caption("Evaluación U2M4 · Lotes completamente sintéticos")
+    st.set_page_config(page_title="Calidad de la malta por viscosidad", layout="wide")
+    st.title("Calidad de la malta por viscosidad")
+    st.caption(
+        "Estimación antes del secado · Mosto de ensayo por maceración isotérmica a 65 °C · Resultado referido a 8,6 °P"
+    )
+    st.info(
+        "Demostración con datos sintéticos. La referencia de 1,60 cP para malta clara de cebada "
+        "sirve para priorizar ensayos."
+    )
     try:
-        modelo = cargar_modelo()
-        malta, mosto, predicciones, importancia = cargar_datos()
+        version = (MODELO.stat().st_mtime_ns, ARCHIVO_DATOS.stat().st_mtime_ns)
+        datos = cargar_resultados(version)
     except FileNotFoundError:
-        st.error("Faltan las bases o el modelo. Ejecuta generar_datos.py y entrenar_viscosidad.py.")
+        st.error("Ejecuta generar_calidad_malta.py y entrenar_calidad_malta.py para preparar la aplicación.")
+        st.stop()
+    except ValueError as error:
+        st.error(str(error))
         st.stop()
 
-    lote, resultados = st.tabs(["Estimar un lote", "Resultados de prueba"])
-    with lote:
-        mostrar_lote(malta, mosto, modelo)
-    with resultados:
-        mostrar_resultados(predicciones, importancia, modelo["variante"])
+    lotes_prueba = datos["lotes_prueba"]
+    codigo = st.selectbox("Lote de malta para evaluar", lotes_prueba[LOTE])
+    lote = lotes_prueba.loc[lotes_prueba[LOTE].eq(codigo)]
+    st.caption(f"Fin de germinación: {lote[FECHA].iloc[0]:%d-%m-%Y}")
+
+    evaluacion, simulacion, prueba, exploracion = st.tabs([
+        "Evaluar un lote", "Simular cambios", "Resultados de prueba", "Datos y perfiles",
+    ])
+    with evaluacion:
+        presentar_lote(lote, datos["limite"])
+    with simulacion:
+        mostrar_simulacion(lote, datos)
+    with prueba:
+        presentar_prueba(datos)
+    with exploracion:
+        presentar_datos(datos)
 
 
 if __name__ == "__main__":
