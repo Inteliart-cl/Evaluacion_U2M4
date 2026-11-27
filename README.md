@@ -87,3 +87,13 @@ regresor con la configuración ya elegida aumenta el MAE.
 Los perfiles K-means se ajustan sobre las entradas de desarrollo. La
 viscosidad solo se usa después para describir los grupos. Las tablas y
 el modelo de este estudio están en resultados/calidad_malta.
+
+La inspección inicial se registra en inspeccion_dataset.csv. El resumen
+exploracion.csv utiliza únicamente desarrollo, antes de imputar, e incluye
+media, mediana, desviación estándar, faltantes, inválidos y los límites
+de Tukey (Q1 − 1,5 × IQR y Q3 + 1,5 × IQR). Las observaciones válidas fuera
+de esos límites se conservan para representar la variabilidad del escenario.
+Los valores físicamente inválidos se convierten en faltantes. Los regresores
+imputan las entradas con la media del entrenamiento de cada ronda. K-means
+utiliza la mediana de desarrollo. Las visualizaciones de distribución y
+relaciones entre variables se encuentran en la pestaña Datos y perfiles.

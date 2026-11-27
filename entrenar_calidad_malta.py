@@ -115,12 +115,28 @@ def resumir_desarrollo(desarrollo, x):
     numericas = x.assign(**{OBJETIVO: desarrollo[OBJETIVO]})
     q1, q3 = numericas.quantile(0.25), numericas.quantile(0.75)
     iqr = q3 - q1
-    tabla = numericas.describe().T
+    tabla = numericas.describe().T.rename(columns={"mean": "Media", "std": "Desviación estándar", "50%": "Mediana"})
     tabla["Faltantes de registro"] = desarrollo[numericas.columns].isna().sum()
     tabla["Inválidos tratados como faltantes"] = numericas.isna().sum() - tabla["Faltantes de registro"]
     tabla["Atípicos Tukey"] = (numericas.lt(q1 - 1.5 * iqr) | numericas.gt(q3 + 1.5 * iqr)).sum()
+    tabla["Límite inferior Tukey"] = q1 - 1.5 * iqr
+    tabla["Límite superior Tukey"] = q3 + 1.5 * iqr
     tabla["Correlación con viscosidad"] = numericas.corr()[OBJETIVO]
     return tabla.reset_index(names="Variable")
+
+
+def inspeccionar_dataset(datos):
+    """Registra la estructura y calidad inicial de toda la base, antes de limpiar."""
+    return pd.DataFrame({
+        "Columna": datos.columns,
+        "Tipo de dato": [str(datos[col].dtype) for col in datos],
+        "Filas": len(datos),
+        "Valores presentes": datos.notna().sum().to_numpy(),
+        "Valores faltantes": datos.isna().sum().to_numpy(),
+        "Valores distintos": datos.nunique(dropna=True).to_numpy(),
+        "Filas duplicadas completas": int(datos.duplicated().sum()),
+        "Identificadores de lote repetidos": int(datos[LOTE].duplicated().sum()),
+    })
 
 
 def entrenar(datos):
@@ -171,6 +187,7 @@ def entrenar(datos):
         "metricas": metricas,
         "importancia": importancia,
         "exploracion": resumir_desarrollo(desarrollo, x),
+        "inspeccion_dataset": inspeccionar_dataset(datos),
         "perfiles": resumen_perfiles.reset_index(),
         "silhouette": silhouette,
         "lotes_desarrollo": len(desarrollo),
@@ -185,7 +202,8 @@ def main():
     resultados = entrenar(datos)
     resultados["sha256_datos"] = sha256(contenido).hexdigest()
     SALIDA.mkdir(parents=True, exist_ok=True)
-    tablas = ("lotes_prueba", "validacion", "metricas", "importancia", "exploracion", "perfiles", "silhouette")
+    tablas = ("lotes_prueba", "validacion", "metricas", "importancia", "exploracion",
+              "inspeccion_dataset", "perfiles", "silhouette")
     with TemporaryDirectory(dir=SALIDA) as temporal:
         trabajo = Path(temporal)
         for nombre in tablas:

@@ -1,0 +1,11 @@
+Columna,Tipo de dato,Filas,Valores presentes,Valores faltantes,Valores distintos,Filas duplicadas completas,Identificadores de lote repetidos
+id_lote_malta,str,240,240,0,240,0,0
+fecha_fin_germinacion,datetime64[us],240,240,0,240,0,0
+duracion_remojo_h,float64,240,240,0,240,0,0
+humedad_fin_remojo_pct,float64,240,232,8,231,0,0
+oxigeno_disuelto_remojo_humedo_mg_l,float64,240,235,5,235,0,0
+co2_extraccion_remojo_seco_pct_vol,float64,240,235,5,231,0,0
+duracion_germinacion_h,float64,240,240,0,240,0,0
+temp_media_lecho_c,float64,240,232,8,231,0,0
+dispersion_termica_lecho_c,float64,240,240,0,240,0,0
+viscosidad_ensayo_cP,float64,240,240,0,224,0,0

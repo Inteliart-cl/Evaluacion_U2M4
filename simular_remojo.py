@@ -80,10 +80,10 @@ def mostrar_simulacion(registro, resultados):
 
     faltantes = [col for col in lote.columns if lote[col].isna().iloc[0]]
     if faltantes:
-        medianas = dict(zip(ETIQUETAS, modelo.named_steps["simpleimputer"].statistics_, strict=True))
-        lote = lote.fillna(medianas)
+        medias = dict(zip(ETIQUETAS, modelo.named_steps["simpleimputer"].statistics_, strict=True))
+        lote = lote.fillna(medias)
         etiquetas = ", ".join(ETIQUETAS[col].lower() for col in faltantes)
-        st.info(f"Se usó la mediana de entrenamiento para los datos faltantes o inválidos de {etiquetas}.")
+        st.info(f"Se usó la media de entrenamiento para los datos faltantes o inválidos de {etiquetas}.")
 
     valores_iniciales = lote.iloc[0]
     st.caption("Ingresa aumentos o reducciones respecto del valor inicial. Usa 0 para dejar un parámetro igual.")
