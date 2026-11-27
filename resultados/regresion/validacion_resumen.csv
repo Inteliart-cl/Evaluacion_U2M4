@@ -1,0 +1,35 @@
+variante,modelo,configuracion,mae
+maceracion_y_perfil,Regresion lineal,alpha=1,0.066509
+maceracion_y_perfil,Regresion lineal,alpha=0.1,0.066514
+maceracion_y_perfil,Regresion lineal,alpha=0,0.066517
+maceracion_y_perfil,Regresion lineal,alpha=10,0.066565
+maceracion,Regresion lineal,alpha=1,0.067598
+maceracion,Regresion lineal,alpha=0.1,0.067618
+maceracion,Regresion lineal,alpha=0,0.067621
+maceracion,Regresion lineal,alpha=10,0.067635
+maceracion_y_perfil,Random Forest,"profundidad=None, hoja=4",0.068706
+maceracion_y_perfil,Random Forest,"profundidad=5, hoja=4",0.069112
+maceracion_y_perfil,Random Forest,"profundidad=None, hoja=10",0.069410
+maceracion,Random Forest,"profundidad=None, hoja=4",0.069590
+maceracion,Random Forest,"profundidad=5, hoja=4",0.069711
+maceracion_y_perfil,Random Forest,"profundidad=5, hoja=10",0.069842
+maceracion,Random Forest,"profundidad=None, hoja=10",0.069894
+maceracion,Random Forest,"profundidad=5, hoja=10",0.070155
+maceracion_y_perfil,Random Forest,"profundidad=3, hoja=4",0.070461
+maceracion,Random Forest,"profundidad=3, hoja=4",0.070796
+maceracion_y_perfil,Random Forest,"profundidad=3, hoja=10",0.070856
+maceracion,Random Forest,"profundidad=3, hoja=10",0.071093
+maceracion,Arbol,"profundidad=3, hoja=4",0.074202
+maceracion,Arbol,"profundidad=3, hoja=10",0.074217
+maceracion_y_perfil,Arbol,"profundidad=None, hoja=10",0.074480
+maceracion_y_perfil,Arbol,"profundidad=5, hoja=10",0.074690
+maceracion_y_perfil,Arbol,"profundidad=3, hoja=10",0.074703
+maceracion,Arbol,"profundidad=None, hoja=10",0.075075
+maceracion,Arbol,"profundidad=5, hoja=10",0.075181
+maceracion_y_perfil,Arbol,"profundidad=3, hoja=4",0.075552
+maceracion_y_perfil,Arbol,"profundidad=5, hoja=4",0.076398
+maceracion,Arbol,"profundidad=5, hoja=4",0.077270
+maceracion_y_perfil,Arbol,"profundidad=None, hoja=4",0.079292
+maceracion,Arbol,"profundidad=None, hoja=4",0.081668
+maceracion,Mediana,-,0.084437
+maceracion_y_perfil,Mediana,-,0.084437

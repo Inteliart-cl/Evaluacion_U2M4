@@ -1,0 +1,4 @@
+variante,modelo,configuracion,mae,r2,lotes_altos,altos_detectados,falsas_alertas
+maceracion_y_perfil,Regresion lineal,alpha=1,0.070309,0.338507,17,5,3
+maceracion,Regresion lineal,alpha=1,0.073547,0.297206,17,6,3
+referencia,Mediana,-,0.089614,-0.001134,17,0,0
